@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>ETF portfolio lab</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <div class="title-row">
+        <h1>ETF portfolio lab</h1>
+        <span class="tag">Synthetic data</span>
+      </div>
+      <p>Fit a long-only portfolio, change its holding cap and compare it with equal weights on later data.</p>
+    </header>
+
+    <section class="panel panel--lifted" aria-labelledby="constraint-title">
+      <div class="panel-heading">
+        <h2 id="constraint-title">Maximum holding</h2>
+        <output id="cap-output" for="max-weight">30%</output>
+      </div>
+      <label class="range-label" for="max-weight">Cap on each of four synthetic ETFs</label>
+      <input id="max-weight" type="range" min="25" max="50" step="5" value="30" aria-describedby="cap-help">
+      <div class="range-labels" aria-hidden="true"><span>25%</span><span>50%</span></div>
+      <p id="cap-help">Each setting uses the same 378 days to choose the weights. The next 126 days test them.</p>
+    </section>
+
+    <section class="results" aria-labelledby="results-title" aria-live="polite">
+      <div class="section-heading">
+        <h2 id="results-title">How the next 126 days went</h2>
+        <p>Both portfolios rebalance daily with no fees.</p>
+      </div>
+      <figure class="chart-frame">
+        <svg id="holdout-chart" viewBox="0 0 720 392" role="img" aria-labelledby="chart-title chart-description">
+          <title id="chart-title">Synthetic holdout returns</title>
+          <desc id="chart-description">Cumulative returns for the fitted portfolio and equal weights over 126 synthetic holdout days.</desc>
+        </svg>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <caption>126 synthetic holdout days</caption>
+          <thead>
+            <tr><th scope="col">Portfolio</th><th scope="col">Cumulative return</th><th scope="col">Annualised log return</th><th scope="col">Volatility</th><th scope="col">Sharpe</th></tr>
+          </thead>
+          <tbody id="comparison-rows"></tbody>
+        </table>
+      </div>
+      <div class="weights-row">
+        <h3>Fitted weights</h3>
+        <p id="weights"></p>
+      </div>
+    </section>
+
+    <footer>
+      <p>The synthetic series is the same at every setting. At 25% the four holdings must be equal, so the two lines overlap.</p>
+      <p>The Python optimiser calculated the six scenarios in advance. The figures are for this example only.</p>
+    </footer>
+  </main>
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

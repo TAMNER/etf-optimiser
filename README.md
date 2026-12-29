@@ -1,72 +1,77 @@
-# ETF Portfolio Optimiser
+# ETF portfolio optimiser
 
-The main deliverable is `etf_portfolio_optimiser_colab.ipynb`, a Google Colab notebook that:
+How much difference does a maximum holding make? With four funds and a
+25% limit, the only possible portfolio is equal weights. Raise the limit
+and the optimiser has a choice. The [browser example](demo/index.html)
+lets you see how those choices worked out on a later period.
 
-1. mounts Google Drive;
-2. scrapes InvestEngine's ETF universe into `investengine_etfs.csv`;
-3. resolves Yahoo Finance symbols and caches them in JSON;
-4. downloads 5 years of dividend-adjusted close prices;
-5. computes risk metrics, PCA outputs, and optimal portfolios.
+![Cumulative returns over 126 synthetic days for the fitted portfolio and equal weights](docs/synthetic-holdout.svg)
 
-## Running in Colab
+## Try the example
 
-Open `etf_portfolio_optimiser_colab.ipynb` in Google Colab and run the cells from top to bottom. All data is written under:
+[Download the project](https://github.com/TAMNER/etf-optimiser/archive/refs/heads/main.zip),
+unzip it and open `demo/index.html`. Move the slider between 25% and 50%.
+The Python engine calculated the six examples in advance, so the page works
+offline.
 
-```text
-/content/drive/MyDrive/etf-optimiser
-```
+I used **invented returns** for 378 training days and 126 later days.
+The optimiser saw only the training period when it chose the weights.
+With the cap set to 30%, the fitted portfolio held 30% each in equity,
+bonds and cash, with 10% in gold.
 
-### Colab timeout notes
+| Portfolio | Return over the next 126 days | Annualised volatility |
+| --- | ---: | ---: |
+| Fitted, 30% cap | 1.34% | 7.50% |
+| Equal weights | 1.18% | 7.44% |
 
-The InvestEngine scrape is conservative so Colab does not appear to hang while fetching hundreds of ETF detail pages. The notebook:
+Each portfolio resets to its target weights daily, with no trading costs.
+The chart compounds weighted daily simple returns. The annualised log
+return in the browser is the daily mean log return multiplied by 252.
+This example checks the calculations. It tells us nothing about which
+portfolio will do better in real markets.
 
-- reads the ETF range page and sitemap first;
-- skips per-ETF detail-page requests by default and falls back to the ticker as the ETF name when a name is not available from the listing;
-- prints scraper, Yahoo symbol-resolution, and price-download progress with per-request timeouts.
+## Use the notebook
 
-If you want the scraper to try detail pages for fuller ETF names, set `SCRAPE_DETAIL_PAGES = True` in the notebook. Keep `SCRAPE_MAX_DETAIL_PAGES` low at first, then increase it only if Colab remains responsive.
+[Open in Google Colab](https://colab.research.google.com/github/TAMNER/etf-optimiser/blob/main/etf_portfolio_optimiser_colab.ipynb)
+and run the cells in order. Colab asks for Google Drive access and writes
+the downloaded prices and outputs to `MyDrive/etf-optimiser`.
 
-## Method
+The notebook reads the InvestEngine ETF list and looks up Yahoo Finance
+tickers, trying London listings first. It asks for dividend-adjusted prices
+over five years. It reports on the available history and the latest 252
+trading days separately.
 
-- **Prices.** Five years of daily closes from Yahoo Finance through `yfinance`, adjusted for dividends and splits (`auto_adjust=True`), so distributing and accumulating share classes are compared on total return.
-- **Symbols.** InvestEngine tickers are London listings, so the `.L` symbol is tried first; other exchanges are fallbacks.
-- **Screen.** ETFs with less than 80% of the price history are dropped. Risk metrics are computed for the rest.
-- **Universe.** The optimiser runs on at most 150 ETFs (`MAX_OPTIMISATION_ETFS`), the ones with the highest Sharpe ratio in the window.
-- **Covariance.** Annualised sample covariance, denoised by keeping the top 5 principal components (`PCA_COMPONENTS`) and averaging the remaining eigenvalues.
-- **Optimisation.** Long-only maximum Sharpe ratio with a 30% cap per holding (`MAX_WEIGHT`), solved with SciPy's SLSQP, on the full 5-year window and on the last 252 trading days.
+For a large universe the optimiser ranks funds by estimated Sharpe ratio
+and reserves 20% of its 150 places for low-volatility candidates. It
+estimates covariance using principal components, then runs SLSQP from
+several starting points with long-only weights and a 30% holding cap.
+Flat or incomplete return series are excluded from selection. If the cap
+leaves no feasible portfolio, the notebook explains why.
 
-## Limitations
+## What the results leave out
 
-This is a portfolio construction exercise, not a tested strategy, and not investment advice.
+The live notebook screens and fits on the same data. That tends to flatter
+the reported Sharpe ratio. It uses today's fund list and omits closed funds.
+Ticker matching can pick a different share class. Returns are in each
+listing's quote currency, without conversion to pounds or an allowance for
+exchange-rate moves. The risk-free rate is set to zero.
 
-- **No out-of-sample test.** Every number is in-sample. The 150 ETFs are picked by their Sharpe ratio and then optimised on the same window, so the reported portfolio Sharpe ratio is biased upwards, probably by a lot.
-- **Risk-free rate is zero** (`RISK_FREE_RATE`). UK Bank Rate was well above zero for much of the window, so Sharpe ratios are overstated and the maximum-Sharpe portfolio would shift with a realistic rate.
-- **Log returns.** Expected returns are annualised means of daily log returns, and the portfolio return is taken as the weighted sum. Simple returns are the standard Markowitz input; log means sit below arithmetic means by roughly half the variance, which penalises volatile ETFs.
-- **No currency conversion.** Prices are used in their listing currency. Returns are computed per ETF, so pounds against pence does not matter, but a fund priced in dollars or euros carries its currency moves and is not converted to sterling.
-- **Symbol matching is by ticker only.** A resolved Yahoo symbol is checked for recent prices, not for being the same fund.
-- **Shorter history than it says.** After aligning dates, the window starts when the youngest ETF that passed the 80% screen started, so "5 years" can be up to a year shorter. ETFs launched in the last four years are excluded.
-- **Survivorship.** The universe is today's InvestEngine list; ETFs that closed during the window are missing.
+## Reproduce the checks
 
-If you ran an earlier version, delete `symbol_cache.json` and `prices_long.csv` from the Drive folder before running again: the old files hold symbols resolved in the old order and prices without dividends.
-
-## Local tests
-
-The Colab cells that mount Google Drive and call InvestEngine or Yahoo are not run in tests. The maths is mirrored in `etf_optimiser_core.py` and covered with synthetic-data tests.
+Use a Python virtual environment and run these commands from the project root.
 
 ```bash
 python -m pip install -r requirements.txt
-python -m pytest
+python -m pytest -q
+python -m examples.synthetic_demo
+python -m examples.build_static_demo
 ```
 
-The tests cover:
+The [tests](tests) compare the notebook calculations with the
+[Python module](etf_optimiser_core.py), exercise the analysis cells on
+synthetic prices and check the value of the example account on every
+holdout day. They make no calls to InvestEngine or Yahoo Finance.
 
-- notebook JSON validity and code-cell syntax;
-- presence of the required end-to-end notebook workflow steps;
-- long price data to log-return preparation;
-- risk metric calculations;
-- PCA-denoised covariance output shape and symmetry;
-- long-only optimisation constraints, including sum-to-one and max-weight limits.
-
-## Licence
-
-MIT, see `LICENSE`. Built with AI coding assistants; I direct, review and test.
+This is a research exercise. I used AI coding assistants to help implement
+and test it. The code uses the [MIT licence](LICENSE). The
+[fonts](demo/fonts/OFL.txt) use the SIL Open Font License.
